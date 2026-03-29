@@ -1,33 +1,58 @@
-#!/usr/bin/env python3
-"""Crossword puzzle generator."""
-import sys, random
-random.seed(42); SIZE=15
-WORDS=['PYTHON','ALGORITHM','DATA','HASH','TREE','STACK','CODE','QUEUE','SORT','BINARY','GRAPH','NODE']
-grid=[['.']*SIZE for _ in range(SIZE)]; placed=[]
-def try_place(word,grid):
-    if not placed:
-        r,c=SIZE//2,SIZE//2-len(word)//2
-        for i,ch in enumerate(word): grid[r][c+i]=ch
-        return True
-    for r in range(SIZE):
-        for c in range(SIZE):
-            for dr,dc in [(0,1),(1,0)]:
-                for i in range(len(word)):
-                    nr,nc=r+i*dr,c+i*dc
-                    if 0<=nr<SIZE and 0<=nc<SIZE and grid[nr][nc]==word[i]:
-                        ok=True
-                        for j in range(len(word)):
-                            pr,pc=r+j*dr,c+j*dc
-                            if not(0<=pr<SIZE and 0<=pc<SIZE): ok=False; break
-                            if grid[pr][pc]!='.' and grid[pr][pc]!=word[j]: ok=False; break
-                        if ok:
-                            for j in range(len(word)): grid[r+j*dr][c+j*dc]=word[j]
-                            return True
-    return False
-random.shuffle(WORDS)
-for word in WORDS:
-    backup=[r[:] for r in grid]
-    if try_place(word,grid): placed.append(word)
-    else: grid=backup
-for row in grid: print(' '.join(c if c!='.' else ' ' for c in row))
-print(f"\nWords: {', '.join(sorted(placed))}")
+import argparse, random
+
+def generate(words, size=20, seed=None):
+    if seed: random.seed(seed)
+    grid = [["."]*size for _ in range(size)]
+    words = [w.upper() for w in sorted(words, key=len, reverse=True)]
+    placed = []
+    if words:
+        w = words[0]
+        r, c = size//2, (size-len(w))//2
+        for i, ch in enumerate(w): grid[r][c+i] = ch
+        placed.append((w, r, c, "across"))
+    for word in words[1:]:
+        best = None
+        for pw, pr, pc, pd in placed:
+            for i, ch in enumerate(word):
+                for j, pch in enumerate(pw):
+                    if ch != pch: continue
+                    if pd == "across":
+                        nr, nc = pr - i, pc + j
+                        if nr < 0 or nr + len(word) > size: continue
+                        ok = True
+                        for k, wch in enumerate(word):
+                            if grid[nr+k][nc] not in (".", wch): ok = False; break
+                        if ok: best = (word, nr, nc, "down", i, j)
+                    else:
+                        nr, nc = pr + j, pc - i
+                        if nc < 0 or nc + len(word) > size: continue
+                        ok = True
+                        for k, wch in enumerate(word):
+                            if grid[nr][nc+k] not in (".", wch): ok = False; break
+                        if ok: best = (word, nr, nc, "across", i, j)
+                if best: break
+            if best: break
+        if best:
+            w, nr, nc, d, _, _ = best
+            if d == "across":
+                for k, ch in enumerate(w): grid[nr][nc+k] = ch
+            else:
+                for k, ch in enumerate(w): grid[nr+k][nc] = ch
+            placed.append((w, nr, nc, d))
+    return grid, placed
+
+def main():
+    p = argparse.ArgumentParser(description="Crossword generator")
+    p.add_argument("words", nargs="+")
+    p.add_argument("-s", "--size", type=int, default=20)
+    p.add_argument("--seed", type=int)
+    args = p.parse_args()
+    grid, placed = generate(args.words, args.size, args.seed)
+    for row in grid:
+        print(" ".join(c if c != "." else " " for c in row))
+    print(f"\nPlaced ({len(placed)}):")
+    for w, r, c, d in placed:
+        print(f"  {w} at ({r},{c}) {d}")
+
+if __name__ == "__main__":
+    main()
